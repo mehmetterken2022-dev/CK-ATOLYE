@@ -20,7 +20,7 @@ async function setWO(id,status){const w=A.get('workorders',id);if(!w)return;
 const card=w=>{const o=A.get('orders',w.orderId);const pl=w.planned?A.dstr(w.planned):'plansız';
   return `<button class="kc" data-act="woDetail" data-id="${esc(w.id)}"><b>${esc(w.op)}</b><small>${esc(w.orderNo||o?.no||'')} · ${esc(o?A.partyName(o.partyId):'')}</small><small>${o?A.dueTxt(o):''}${w.hours?' · '+f(num(w.hours),1)+' sa':''} · ${esc(pl)}</small></button>`};
 
-A.orderSections.push(o=>{if(o.kind!=='order')return '';const ws=wosOf(o.id);
+A.orderSections.push(o=>{if(o.kind!=='order'||!A.mod('uretim'))return '';const ws=wosOf(o.id);
   if(!ws.length)return ['onay','uretim'].includes(o.status)?`<h3>Üretim</h3><p class="hint">Henüz iş emri yok.</p><div class="acts w"><button class="btn" data-act="woCreate" data-id="${esc(o.id)}">İş emirlerini oluştur</button></div>`:'';
   const done=ws.filter(w=>w.status==='bitti').length,hrs=ws.reduce((s,w)=>s+(num(w.hours)||0),0);
   return `<h3>Üretim · ${done}/${ws.length} tamam${hrs?` · ${f(hrs,1)} sa`:''}</h3><div class="list">${ws.map(w=>`<button class="row" data-act="woDetail" data-id="${esc(w.id)}"><span class="rn"><b>${w.seq}. ${esc(w.op)}</b><small>${w.planned?'Plan: '+A.dstr(w.planned):'Planlanmadı'}${w.hours?' · '+f(num(w.hours),1)+' sa':''}</small></span><span class="rq"><small><span class="st ${w.status}">${WS[w.status]}</span></small></span></button>`).join('')}</div>`});

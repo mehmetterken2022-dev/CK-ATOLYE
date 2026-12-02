@@ -5,7 +5,7 @@ const OPEN=['talep','siparis','kismi'];
 const itemOf=id=>A.get('items',id);
 const poTotal=o=>(o.lines||[]).reduce((s,l)=>s+(num(l.qty)||0)*(num(l.price)||0),0);
 A.poRow=o=>{const ls=o.lines||[],rec=ls.length&&ls.every(l=>(num(l.received)||0)>=(num(l.qty)||0));
-  return `<button class="row" data-act="poDetail" data-id="${esc(o.id)}"><span class="rn"><b>${esc(o.no)} · ${esc(o.partyId?A.partyName(o.partyId):'Tedarikçi seçilmedi')}</b><small>${esc(ls.slice(0,2).map(l=>`${f(num(l.qty),2)} ${itemOf(l.itemId)?.name||''}`).join(', ')+(ls.length>2?` +${ls.length-2}`:''))}</small><small>${o.due?'Beklenen: '+A.dstr(o.due)+(OPEN.includes(o.status)&&A.daysTo(o.due)<0?' · <span class="late">gecikti</span>':''):''}</small></span><span class="rq"><b>${poTotal(o)?money(poTotal(o)).replace(' ₺',''):'—'}</b><small><span class="st ${o.status}">${PS[o.status]||o.status}</span></small></span></button>`};
+  return `<button class="row" data-act="poDetail" data-id="${esc(o.id)}"><span class="rn"><b>${esc(o.no)} · ${esc(o.partyId?A.partyName(o.partyId):'Tedarikçi seçilmedi')}</b><small>${esc(ls.slice(0,2).map(l=>`${f(num(l.qty),2)} ${itemOf(l.itemId)?.name||''}`).join(', ')+(ls.length>2?` +${ls.length-2}`:''))}</small><small>${o.due?'Beklenen: '+A.dstr(o.due)+(OPEN.includes(o.status)&&A.daysTo(o.due)<0?' · <span class="late">gecikti</span>':''):''}</small></span><span class="rq"><b>${poTotal(o)?money(poTotal(o)).replace(' '+A.sym(),''):'—'}</b><small><span class="st ${o.status}">${PS[o.status]||o.status}</span></small></span></button>`};
 
 /* ihtiyaçtan taslak talep: tedarikçiye göre gruplar */
 A.purchaseDraft=(rows,orderNo,missing)=>{const m={};for(const r of rows){if(!(r.qty>0))continue;m[r.itemId]=(m[r.itemId]||0)+r.qty}
@@ -30,7 +30,7 @@ A.view('satinalma',{tab:'menu',mount(el){el.innerHTML=`<div class="vh"><h1>Satı
 
 function poForm(id,partyId){const o=id?A.get('purchases',id):null,sups=S.parties.filter(p=>p.type!=='customer').sort(byName),items=[...S.items].sort(byName);
   const lines=o?JSON.parse(JSON.stringify(o.lines||[])):[{itemId:'',qty:'',price:'',received:0}];
-  const cols=[{k:'itemId',l:'Malzeme',t:'sel',full:true,opts:A.opt(()=>items.map(i=>[i.id,i.name+' ('+(i.unit||'adet')+')']),'— Seç —'),pick:r=>{const it=itemOf(r.itemId);if(it&&num(it.price)>0&&!num(r.price))r.price=String(it.price);return true}},{k:'qty',l:'Miktar',t:'num'},{k:'price',l:'Birim fiyat ₺',t:'num'}];
+  const cols=[{k:'itemId',l:'Malzeme',t:'sel',full:true,opts:A.opt(()=>items.map(i=>[i.id,i.name+' ('+(i.unit||'adet')+')']),'— Seç —'),pick:r=>{const it=itemOf(r.itemId);if(it&&num(it.price)>0&&!num(r.price))r.price=String(it.price);return true}},{k:'qty',l:'Miktar',t:'num'},{k:'price',l:'Birim fiyat '+A.sym(),t:'num'}];
   A.openSheet(`<h2>${o?'Satın almayı düzenle':'Yeni satın alma'}</h2><form id="fPo" class="form" novalidate>
   ${A.fs('partyId','Tedarikçi',[['','— Seç —'],...sups.map(p=>[p.id,p.name]),['__new','+ Yeni tedarikçi…']],o?.partyId||partyId||'')}
   <div id="newsp" hidden>${A.fi('newParty','Yeni tedarikçi adı','',{max:100})}</div>
@@ -50,6 +50,7 @@ function poDetail(id){A.openSheet(()=>{const o=A.get('purchases',id);if(!o)retur
   const tot=poTotal(o);let acts='';
   if(o.status==='talep')acts+=`<button class="btn pri" data-act="poOrdered" data-id="${esc(id)}">Sipariş verildi</button>`;
   if(['siparis','kismi','talep'].includes(o.status))acts+=`<button class="btn ${o.status==='talep'?'':'pri'}" data-act="poReceive" data-id="${esc(id)}">Mal kabul</button>`;
+  acts+=`<button class="btn" data-act="docPo" data-id="${esc(id)}">PDF / Yazdır</button>`;
   acts+=`<button class="btn" data-act="poText" data-id="${esc(id)}">Sipariş metnini kopyala</button>`;
   if(OPEN.includes(o.status))acts+=`<button class="btn" data-act="poEdit" data-id="${esc(id)}">Düzenle</button>`;
   return `<p class="eyebrow">Satın alma ${esc(o.no)} <span class="st ${o.status}">${PS[o.status]}</span></p><h2>${o.partyId?`<a href="#" data-act="partyDetail" data-id="${esc(o.partyId)}" style="color:inherit">${esc(A.partyName(o.partyId))}</a>`:'Tedarikçi seçilmedi'}</h2>

@@ -38,7 +38,7 @@ function profShortToItem(prof,shortMm){const its=S.items.filter(i=>i.profile===p
   const it=its[0];return {itemId:it.id,qty:Math.ceil(shortMm*1.05/num(it.lengthMm))}}
 
 /* sipariş detayına bölüm: malzeme ihtiyacı */
-A.orderSections.push(o=>{if(o.kind!=='order')return '';const n=orderNeeds(o),hasProd=(o.lines||[]).some(l=>A.get('products',l.productId));
+A.orderSections.push(o=>{if(o.kind!=='order'||!A.mod('urun'))return '';const n=orderNeeds(o),hasProd=(o.lines||[]).some(l=>A.get('products',l.productId));
   if(!hasProd)return `<h3>Malzeme ihtiyacı</h3><p class="hint">Kalemlerde reçeteli ürün seçilmediği için ihtiyaç hesaplanmadı. Ürünler bölümünde reçete tanımlayıp kalemde ürünü seç.</p>`;
   const al=['onay','uretim'].includes(o.status)?(allocation()[o.id]||{mats:{},profs:{}}):null;
   const rows=Object.entries(n.mats).map(([id,q])=>{const it=itemOf(id),a=al?.mats[id];return `<tr class="${a&&a.short>1e-9?'short':''}"><td>${esc(it?.name||'Silinmiş malzeme')}</td><td class="n">${f(q,2)} ${esc(it?.unit||'')}</td><td class="n">${a?f(a.alloc,2):'—'}</td><td class="n">${a&&a.short>1e-9?f(a.short,2):'—'}</td></tr>`});
@@ -48,7 +48,7 @@ A.orderSections.push(o=>{if(o.kind!=='order')return '';const n=orderNeeds(o),has
   return `<h3>Malzeme ihtiyacı</h3>${rows.length||prow.length?`<div class="tw"><table><thead><tr><th>Malzeme</th><th class="n">Gerekli</th><th class="n">Ayrılan</th><th class="n">Eksik</th></tr></thead><tbody>${rows.join('')}${prow.join('')}</tbody></table></div>`:''}
   ${o.consumed?'<p class="hint">Reçete malzemeleri stoktan düşüldü.</p>':''}${done.length?`<p class="hint">Kesildi: ${esc(done.join(', '))}</p>`:''}
   ${al?'<p class="note">“Ayrılan”, stoğun termini daha yakın siparişlere öncelik verilerek bu siparişe düşen kısmıdır.</p>':''}
-  <div class="acts w">${shortN?`<button class="btn" data-act="orderShortPO" data-id="${esc(o.id)}">Eksikler için satın alma talebi</button>`:''}${!o.consumed&&rows.length?`<button class="btn" data-act="orderConsume" data-id="${esc(o.id)}">Malzemeleri stoktan düş</button>`:''}${Object.keys(n.cuts).map(pr=>`<button class="btn" data-act="orderCut" data-id="${esc(o.id)}" data-p="${esc(pr)}">Kesime gönder: ${esc(pr)}</button>`).join('')}</div>`});
+  <div class="acts w">${shortN&&A.mod('satinalma')?`<button class="btn" data-act="orderShortPO" data-id="${esc(o.id)}">Eksikler için satın alma talebi</button>`:''}${!o.consumed&&rows.length?`<button class="btn" data-act="orderConsume" data-id="${esc(o.id)}">Malzemeleri stoktan düş</button>`:''}${(A.mod('metal')?Object.keys(n.cuts):[]).map(pr=>`<button class="btn" data-act="orderCut" data-id="${esc(o.id)}" data-p="${esc(pr)}">Kesime gönder: ${esc(pr)}</button>`).join('')}</div>`});
 
 A.act('orderConsume',id=>{const o=A.get('orders',id),n=orderNeeds(o),sm=A.stocks();
   const li=Object.entries(n.mats).map(([iid,q])=>{const it=itemOf(iid);return `<li><b>−${f(q,2)} ${esc(it?.unit||'')}</b> ${esc(it?.name||'')} <span class="hint">(stok ${f(sm[iid]||0,2)} → ${f((sm[iid]||0)-q,2)})</span></li>`});
@@ -69,7 +69,7 @@ A.view('urun',{tab:'menu',mount(el){el.innerHTML=`<div class="vh"><h1>Ürünler 
  render(){const q=$('#uq').value.trim().toLocaleLowerCase('tr');let ps=[...S.products].sort(byName);
   if(q)ps=ps.filter(p=>[p.name,p.code,p.category].join(' ').toLocaleLowerCase('tr').includes(q));
   const L=$('#ulist');if(!S.products.length){L.innerHTML='<div class="empty"><b>Henüz ürün yok.</b><p>Sık ürettiğin ürünleri reçetesiyle tanımla.</p></div>';return}
-  L.innerHTML=ps.length?ps.map(p=>{const c=productCost(p);return `<button class="row" data-act="prodDetail" data-id="${esc(p.id)}"><span class="rn"><b>${esc(p.name)}</b><small>${esc([p.code,`${(p.bom||[]).length} malzeme`,`${(p.cuts||[]).length} profil parçası`,`${(p.ops||[]).length} operasyon`].filter(Boolean).join(' · '))}</small></span><span class="rq"><b>${num(p.price)>0?money(num(p.price)).replace(' ₺',''):'—'}</b><small>${c.total>0?'maliyet '+money(c.total):'satış fiyatı'}</small></span></button>`}).join(''):'<p class="empty">Eşleşen ürün yok.</p>'}});
+  L.innerHTML=ps.length?ps.map(p=>{const c=productCost(p);return `<button class="row" data-act="prodDetail" data-id="${esc(p.id)}"><span class="rn"><b>${esc(p.name)}</b><small>${esc([p.code,`${(p.bom||[]).length} malzeme`,`${(p.cuts||[]).length} profil parçası`,`${(p.ops||[]).length} operasyon`].filter(Boolean).join(' · '))}</small></span><span class="rq"><b>${num(p.price)>0?money(num(p.price)).replace(' '+A.sym(),''):'—'}</b><small>${c.total>0?'maliyet '+money(c.total):'satış fiyatı'}</small></span></button>`}).join(''):'<p class="empty">Eşleşen ürün yok.</p>'}});
 
 function prodForm(id,copyOf){const src=id?A.get('products',id):copyOf?A.get('products',copyOf):null,p=id?src:null;
   const items=[...S.items].sort(byName),set=A.settings();
@@ -79,7 +79,7 @@ function prodForm(id,copyOf){const src=id?A.get('products',id):copyOf?A.get('pro
   const oCols=[{k:'op',l:'Operasyon',t:'sel',opts:A.opt(()=>[...new Set([...set.ops,...ops.map(o=>o.op).filter(Boolean)])].map(o=>[o,o]),'— Seç —')},{k:'hours',l:'Saat / ürün',t:'num'}];
   A.openSheet(`<h2>${p?'Ürünü düzenle':copyOf?'Ürünü kopyala':'Yeni ürün'}</h2><form id="fProd" class="form" novalidate>
   ${A.fi('name','Ürün adı',copyOf?(src.name+' (kopya)'):src?.name,{max:100})}
-  <div class="g3">${A.fi('code','Kod',copyOf?'':src?.code,{max:30})}${A.fi('unit','Birim',src?.unit||'adet',{list:'unitl2',max:12})}${A.fi('price','Satış fiyatı',src?.price,{im:'decimal',unit:'₺'})}</div>
+  <div class="g3">${A.fi('code','Kod',copyOf?'':src?.code,{max:30})}${A.fi('unit','Birim',src?.unit||'adet',{list:'unitl2',max:12})}${A.fi('price','Satış fiyatı',src?.price,{im:'decimal',unit:A.sym()})}</div>
   <div><div class="sub">Malzemeler</div>${A.leHtml('pbom',bCols,bom,'Malzeme ekle')}</div>
   <div><div class="sub">Profil parçaları</div>${A.leHtml('pcut',cCols,cuts,'Profil parçası ekle')}</div>
   <div><div class="sub">Operasyonlar</div>${A.leHtml('pops',oCols,ops,'Operasyon ekle')}</div>
@@ -107,9 +107,10 @@ function prodDetail(id){A.openSheet(()=>{const p=A.get('products',id);if(!p)retu
   <h3>Operasyonlar</h3>${(p.ops||[]).length?`<div class="tw"><table><thead><tr><th>Operasyon</th><th class="n">Saat / ürün</th></tr></thead><tbody>${p.ops.map(o=>`<tr><td>${esc(o.op)}</td><td class="n">${f(num(o.hours),2)}</td></tr>`).join('')}</tbody><tfoot><tr><td>Toplam</td><td class="n">${f(c.hours,2)} sa</td></tr></tfoot></table></div>`:'<p class="hint">Operasyon yok; iş emri oluştururken ayarlardaki varsayılan adımlar kullanılır.</p>'}
   ${c.total>0?`<h3>Maliyet kırılımı</h3><dl class="kv"><dt>Malzeme</dt><dd>${money(c.mat)}</dd><dt>Profil</dt><dd>${money(c.prof)}</dd><dt>İşçilik</dt><dd>${money(c.labor)} (${f(c.hours,2)} sa × ${money(A.settings().rate)})</dd></dl>`:''}
   ${p.note?`<p class="hint">${esc(p.note)}</p>`:''}
+  ${A.filesSection?A.filesSection('products',p):''}
   <div class="acts w"><button class="btn pri" data-act="prodEdit" data-id="${esc(id)}">Düzenle</button><button class="btn" data-act="prodCopy" data-id="${esc(id)}">Kopyala</button></div>
   <button class="link danger w" data-act="prodDel" data-id="${esc(id)}">Ürünü sil</button>`})}
-A.act('prodNew',()=>prodForm());A.act('prodEdit',id=>prodForm(id));A.act('prodCopy',id=>prodForm(null,id));A.act('prodDetail',id=>prodDetail(id));
+A.prodDetail=prodDetail;A.act('prodNew',()=>prodForm());A.act('prodEdit',id=>prodForm(id));A.act('prodCopy',id=>prodForm(null,id));A.act('prodDetail',id=>prodDetail(id));
 A.act('prodDel',id=>{const p=A.get('products',id);A.confirmSheet('Ürün silinsin mi?',esc(`“${p?.name||''}” ve reçetesi silinecek. Mevcut siparişlerdeki kalemler kalır ama ihtiyaç hesaplanmaz.`),'Sil',async()=>{const ok=await A.rm('products',id);if(ok)A.toast('Silindi');return ok})});
 
 /* ---------- genel malzeme ihtiyacı ---------- */

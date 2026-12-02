@@ -4,7 +4,15 @@ const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelecto
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=v=>{if(typeof v==='number')return isFinite(v)?v:NaN;const n=parseFloat(String(v??'').trim().replace(/\s/g,'').replace(',','.'));return isFinite(n)?n:NaN};
 const f=(n,d=2)=>isFinite(n)?n.toLocaleString('tr-TR',{maximumFractionDigits:d}):'—';
-const money=n=>isFinite(n)?n.toLocaleString('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:2})+' ₺':'—';
+const CURS={TRY:'₺',USD:'$',EUR:'€',GBP:'£'};
+const sym=()=>CURS[(get('settings','main')||{}).currency]||'₺';
+const money=(n,c)=>isFinite(n)?n.toLocaleString('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:2})+' '+(CURS[c]||sym()):'—';
+const baseCur=()=>CURS[(get('settings','main')||{}).currency]?(get('settings','main')||{}).currency:'TRY';
+/* sipariş para biriminden ana para birimine çarpan */
+const fxOf=o=>{const c=o&&o.currency;if(!c||c===baseCur())return 1;const r=num(o.fx);return r>0?r:1};
+async function fetchRate(from,to){if(from===to)return {rate:1,date:''};
+  for(const q of ['?providers=TCMB','']){try{const r=await fetch(`https://api.frankfurter.dev/v2/rate/${from}/${to}${q}`);if(!r.ok)continue;const j=await r.json();if(num(j.rate)>0)return {rate:num(j.rate),date:j.date||'',src:q?'TCMB':'Frankfurter'}}catch(e){}}
+  throw new Error('Kur alınamadı')}
 const byName=(a,b)=>String(a.name||'').localeCompare(String(b.name||''),'tr');
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const dtl=d=>new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,16);
@@ -26,7 +34,7 @@ const local={subs:{},list(c){return Object.entries(LS.get(c)).map(([id,d])=>({id
   async set(c,id,d){const m=LS.get(c);m[id]=JSON.parse(JSON.stringify(d));LS.put(c,m);this.emit(c)},
   async del(c,id){const m=LS.get(c);delete m[id];LS.put(c,m);this.emit(c)}};
 /* Supabase deposu: tüm kayıtlar docs(coll,id,data) tablosunda; açılışta hepsi okunur, sonra canlı değişiklikler dinlenir */
-const mapErr=e=>{const m=(e&&e.message)||'';return {code:/jwt|token|auth/i.test(m)?'revoked':(e&&e.code==='42501')||/row-level security/i.test(m)?'denied':'unavailable',message:m}};
+const mapErr=e=>{const m=(e&&e.message)||'';S.lastErr=[e&&e.code,m,e&&e.hint].filter(Boolean).join(' · ');return {code:/jwt|token|auth/i.test(m)?'revoked':(e&&e.code==='42501')||/row-level security/i.test(m)?'denied':'unavailable',message:m}};
 const supa={cache:{},subs:{},ready:false,dirty:new Set(),loadedAt:0,
   list(c){return Object.values(this.cache[c]||{})},
   emit(c){(this.subs[c]||[]).forEach(fn=>fn(this.list(c),{fromCache:!this.ready}))},
@@ -34,21 +42,42 @@ const supa={cache:{},subs:{},ready:false,dirty:new Set(),loadedAt:0,
   apply(row,del){const c=row&&row.coll;if(!c||!row.id)return;const m=this.cache[c]=this.cache[c]||{};if(del)delete m[row.id];else m[row.id]={...(row.data||{}),id:row.id};this.dirty.add(c)},
   flush(){const d=[...this.dirty];this.dirty.clear();d.forEach(c=>this.emit(c));this.snap()},
   snap(){clearTimeout(this.st);this.st=setTimeout(()=>{try{localStorage.setItem('ck_snap',JSON.stringify(this.cache))}catch(e){}},1500)},
-  restore(){try{const x=JSON.parse(localStorage.getItem('ck_snap')||'null');if(x&&typeof x==='object')this.cache=x}catch(e){}},
+  restore(){try{const x=JSON.parse(localStorage.getItem('ck_snap')||'null');if(x&&typeof x==='object')this.cache=x}catch(e){}
+    for(const q of Q.get()){const m=this.cache[q.c]=this.cache[q.c]||{};if(q.op==='del')delete m[q.id];else m[q.id]={...q.data,id:q.id}}},
   async loadAll(){const all={},N=1000;let from=0;
     for(;;){const {data,error}=await sb.from('docs').select('coll,id,data').order('coll').order('id').range(from,from+N-1);if(error)throw mapErr(error);
       for(const r of data)(all[r.coll]=all[r.coll]||{})[r.id]={...(r.data||{}),id:r.id};if(data.length<N)break;from+=N}
+    for(const q of Q.get()){const m=all[q.c]=all[q.c]||{};if(q.op==='del')delete m[q.id];else m[q.id]={...q.data,id:q.id}}
     this.cache=all;this.ready=true;this.loadedAt=Date.now();COLS.forEach(c=>this.emit(c));this.snap()},
-  async set(c,id,d){const data=JSON.parse(JSON.stringify(d));delete data.id;const {error}=await sb.from('docs').upsert({coll:c,id,data});if(error)throw mapErr(error);this.apply({coll:c,id,data});this.flush()},
-  async del(c,id){const {error}=await sb.from('docs').delete().eq('coll',c).eq('id',id);if(error)throw mapErr(error);this.apply({coll:c,id},true);this.flush()},
+  async set(c,id,d){const data=JSON.parse(JSON.stringify(d));delete data.id;const prev=(this.cache[c]||{})[id];this.apply({coll:c,id,data});this.flush();
+    if(!navigator.onLine||Q.get().length)return enqueue({op:'set',c,id,data});
+    const {error}=await sb.from('docs').upsert({coll:c,id,data});if(error){if(isNet(error))return enqueue({op:'set',c,id,data},true);this.restoreOne(c,id,prev);throw mapErr(error)}},
+  async del(c,id){const prev=(this.cache[c]||{})[id];this.apply({coll:c,id},true);this.flush();
+    if(!navigator.onLine||Q.get().length)return enqueue({op:'del',c,id});
+    const {error}=await sb.from('docs').delete().eq('coll',c).eq('id',id);if(error){if(isNet(error))return enqueue({op:'del',c,id},true);this.restoreOne(c,id,prev);throw mapErr(error)}},
+  restoreOne(c,id,prev){if(prev){const {id:_,...data}=prev;this.apply({coll:c,id,data})}else this.apply({coll:c,id},true);this.flush()},
   async bulk(rows){for(let i=0;i<rows.length;i+=500){const {error}=await sb.from('docs').upsert(rows.slice(i,i+500));if(error)throw mapErr(error)}await this.loadAll()}};
+const isNet=e=>!navigator.onLine||/fetch|network|load failed|timed? ?out|offline/i.test(((e&&e.message)||'')+' '+((e&&e.details)||''));
+const Q={get(){try{return JSON.parse(localStorage.getItem('ck_queue')||'[]')}catch(e){return []}},put(q){try{localStorage.setItem('ck_queue',JSON.stringify(q))}catch(e){}}};
+function enqueue(it,net){const q=Q.get().filter(x=>!(x.c===it.c&&x.id===it.id));q.push({...it,ts:Date.now()});Q.put(q);
+  if((net||!navigator.onLine)&&(!enqueue.told||Date.now()-enqueue.told>60000)){enqueue.told=Date.now();toast('İnternet yok: kayıt telefonda bekliyor, bağlantı gelince gönderilecek')}
+  if(navigator.onLine&&!net)setTimeout(flushQueue,50);renderStatus()}
+let flushing=false;
+async function flushQueue(){if(flushing||!sb||!navigator.onLine)return;let q=Q.get();if(!q.length)return;flushing=true;renderStatus();let sent=0;
+  try{while(q.length){const it=q[0];const r=it.op==='del'?await sb.from('docs').delete().eq('coll',it.c).eq('id',it.id):await sb.from('docs').upsert({coll:it.c,id:it.id,data:it.data});
+      if(r.error){if(isNet(r.error))break;S.lastErr='Bekleyen kayıt gönderilemedi: '+r.error.message;toast('Bekleyen bir kayıt sunucu tarafından reddedildi')}else sent++;
+      q=Q.get();q.shift();Q.put(q)}}
+  catch(e){}finally{flushing=false}
+  if(sent)toast(sent+' bekleyen kayıt gönderildi');renderStatus()}
+setInterval(()=>{if(Q.get().length)flushQueue()},30000);
 let rtT=0,rtDown=false;
 function realtime(){sb.channel('docs-all').on('postgres_changes',{event:'*',schema:'public',table:'docs'},p=>{
     if(p.eventType==='DELETE')supa.apply(p.old,true);else supa.apply(p.new);clearTimeout(rtT);rtT=setTimeout(()=>supa.flush(),80)})
-  .subscribe(st=>{if(st==='SUBSCRIBED'){if(rtDown&&supa.ready)supa.loadAll().then(()=>{S.stale=false;render()}).catch(()=>{});rtDown=false;S.live=true}
+  .subscribe((st,err)=>{if(err)S.lastErr='Canlı bağlantı: '+(err.message||st);if(st==='SUBSCRIBED'){if(rtDown||!supa.ready)resync();else flushQueue();rtDown=false;S.live=true}
     else if(st==='CHANNEL_ERROR'||st==='TIMED_OUT'||st==='CLOSED'){rtDown=true;S.live=false}renderStatus()})}
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&supa.ready&&Date.now()-supa.loadedAt>120000)supa.loadAll().then(()=>{S.stale=false;render()}).catch(()=>{})});
-window.addEventListener('online',()=>renderStatus());window.addEventListener('offline',()=>renderStatus());
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')return;if(!supa.ready||Date.now()-supa.loadedAt>120000)resync();else flushQueue()});
+function resync(){if(!sb||!S.uid)return Promise.resolve();return flushQueue().then(()=>supa.loadAll()).then(()=>{S.stale=false;S.loaded=true;render()}).catch(()=>{})}
+window.addEventListener('online',()=>{renderStatus();resync()});window.addEventListener('offline',()=>renderStatus());
 
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),3000)}
 function handleErr(e){const c=e&&e.code;
@@ -65,7 +94,11 @@ function upd(c,id,patch){const cur=get(c,id)||{};const {id:_i,...rest}=cur;retur
 const add=(c,d)=>{const id=newId();return put(c,id,{...d,createdAt:Date.now(),by:S.uid||null}).then(ok=>ok?id:null)};
 
 function settings(){const s=get('settings','main')||{};
-  return {company:s.company||'',rate:num(s.rate)||0,vat:isFinite(num(s.vat))?num(s.vat):20,ops:Array.isArray(s.ops)&&s.ops.length?s.ops:DEFAULT_OPS}}
+  return {company:s.company||'',rate:num(s.rate)||0,vat:isFinite(num(s.vat))?num(s.vat):20,ops:Array.isArray(s.ops)&&s.ops.length?s.ops:DEFAULT_OPS,currency:CURS[s.currency]?s.currency:'TRY',modules:s.modules||{}}}
+const mod=m=>settings().modules[m]!==false;
+const MODS={teklif:'Teklifler',urun:'Ürün reçeteleri ve malzeme ihtiyacı',uretim:'Üretim (iş emirleri)',satinalma:'Satın alma',sevk:'Sevkiyat ve irsaliye',rapor:'Raporlar',metal:'Metal araçları (kesim planı vb.)'};
+function theme(t){if(t!==undefined){try{t?localStorage.setItem('ck_theme',t):localStorage.removeItem('ck_theme')}catch(e){}}
+  let v='';try{v=localStorage.getItem('ck_theme')||''}catch(e){}const r=document.documentElement;if(v==='light'||v==='dark')r.dataset.theme=v;else delete r.dataset.theme;return v}
 function nextNo(prefix,coll){let mx=0;const re=new RegExp('^'+prefix+'-(\\d+)$');for(const d of S[coll]){const m=String(d.no||'').match(re);if(m)mx=Math.max(mx,+m[1])}return prefix+'-'+String(mx+1).padStart(4,'0')}
 function stocks(){const m={};for(const x of S.moves){const q=num(x.qty);if(!isFinite(q))continue;m[x.itemId]=(m[x.itemId]||0)+(x.type==='out'?-q:q)}return m}
 const partyName=id=>get('parties',id)?.name||'—';
@@ -107,13 +140,14 @@ function route(){let v=location.hash.slice(1);if(!VIEWS[v])v='panel';if(!$('#she
   $$('.view').forEach(x=>x.classList.toggle('on',x.id==='v-'+v));
   const tab=VIEWS[v].tab||v;$$('.tabs a').forEach(a=>a.classList.toggle('on',a.dataset.v===tab));
   const el=$('#v-'+v);if(!el.dataset.m){el.dataset.m=1;VIEWS[v].mount&&VIEWS[v].mount(el)}
-  cur=v;VIEWS[v].render&&VIEWS[v].render(el);window.scrollTo(0,0)}
+  cur=v;VIEWS[v].render&&VIEWS[v].render(el);window.scrollTo(0,0);render()}
 let rq=0;
 function render(){if(rq)return;rq=requestAnimationFrame(()=>{rq=0;renderStatus();if(cur&&VIEWS[cur].render)VIEWS[cur].render($('#v-'+cur));
   Object.values(VIEWS).forEach(v=>v.always&&v.always());
   if(sheetRefresh&&!$('#sheet').hidden){const a=document.activeElement;if(!(a&&$('#sh').contains(a)&&/INPUT|SELECT|TEXTAREA/.test(a.tagName))){const y=$('.panel').scrollTop;$('#sh').innerHTML=sheetRefresh();if(sheetAfter)sheetAfter();$('.panel').scrollTop=y}}})}
 function renderStatus(){const c=$('#status');let t='Bağlanıyor…',cl='';
-  if(S.mode==='local'){t='Bu cihazda';cl='loc'}else if(S.mode==='cloud'){if(!navigator.onLine){t='Çevrimdışı';cl='warn'}else if(S.stale||!S.loaded){t='Bağlanıyor…';cl='warn'}else if(S.live===false){t='Yeniden bağlanıyor';cl='warn'}else{t='Çevrimiçi';cl='ok'}}
+  const qn=S.mode==='cloud'?Q.get().length:0;
+  if(S.mode==='local'){t='Bu cihazda';cl='loc'}else if(S.mode==='cloud'){if(!navigator.onLine){t='Çevrimdışı'+(qn?' · '+qn+' bekliyor':'');cl='warn'}else if(qn){t=(flushing?'Gönderiliyor · ':'Bekleyen · ')+qn;cl='warn'}else if(S.stale||!S.loaded){t='Bağlanıyor…';cl='warn'}else if(S.live===false){t='Yeniden bağlanıyor';cl='warn'}else{t='Çevrimiçi';cl='ok'}}
   c.textContent=t;c.className='chip '+cl;document.body.classList.toggle('ro',S.mode==='loading'||!S.canWrite)}
 
 document.addEventListener('click',e=>{
@@ -121,6 +155,8 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(!b)return;const fn=ACTS[b.dataset.act]||(b.dataset.act==='close'?closeSheet:null);if(!fn)return;
   e.preventDefault();fn(b.dataset.id,b,e)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#sheet').hidden)closeSheet()});
+ACTS.statusInfo=()=>openSheet(()=>`<h2>Bağlantı durumu</h2><dl class="kv"><dt>Adres</dt><dd>${esc(location.protocol==='file:'?'Dosyadan açılmış (file://) — GitHub adresinden aç':location.host)}</dd><dt>Mod</dt><dd>${S.mode==='cloud'?'Supabase':S.mode==='local'?'Bu cihaz':'Başlıyor'}</dd><dt>Sunucu</dt><dd>${esc(CFG.url||'tanımlı değil')}</dd><dt>Kütüphane</dt><dd>${window.supabase?'yüklendi':'YÜKLENEMEDİ'}</dd><dt>Oturum</dt><dd>${esc(S.email||'giriş yapılmadı')}</dd><dt>İnternet</dt><dd>${navigator.onLine?'var':'yok'}</dd><dt>Veri</dt><dd>${S.loaded?'yüklendi ('+COLS.reduce((n,c)=>n+S[c].length,0)+' kayıt)':'yüklenmedi'}</dd><dt>Canlı bağlantı</dt><dd>${S.live?'açık':S.live===false?'kopuk':'—'}</dd><dt>Bekleyen kayıt</dt><dd>${S.mode==='cloud'?Q.get().length:0}</dd><dt>Son hata</dt><dd>${esc(S.lastErr||'yok')}</dd></dl><div class="acts"><button class="btn pri" data-act="retryLoad">Tekrar dene</button><button class="btn" data-act="close">Kapat</button></div>`);
+ACTS.retryLoad=async()=>{if(!sb)return location.reload();await flushQueue();const {data}=await sb.auth.getSession();if(!data.session){closeSheet();return showLogin('login')}S.lastErr='';try{await supa.loadAll();S.stale=false;S.loaded=true;toast('Bağlandı')}catch(e){toast('Olmadı: '+(S.lastErr||e.message))}render()};
 window.addEventListener('hashchange',route);
 
 function resolveNames(){S.names={};for(const u of S.users)S.names[u.id]=u.name||String(u.email||'').split('@')[0]}
@@ -150,7 +186,8 @@ function showLogin(mode){let el=$('#login');if(!el){el=document.createElement('d
   setTimeout(()=>$('input',F).focus(),100)}
 function hideLogin(){const el=$('#login');if(el)el.hidden=true;document.body.classList.remove('locked')}
 async function afterLogin(session){if(!session)return;hideLogin();S.uid=session.user.id;S.email=session.user.email;start();
-  try{await supa.loadAll();S.stale=false}catch(e){S.stale=true;toast('Sunucuya ulaşılamadı; son kaydedilen veriler gösteriliyor')}
+  await flushQueue();
+  if(!navigator.onLine){S.stale=true;render()}else try{await Promise.race([supa.loadAll(),new Promise((_,rj)=>setTimeout(()=>rj({message:'Sunucu 15 sn içinde yanıt vermedi'}),15000))]);S.stale=false;S.loaded=true}catch(e){S.stale=true;S.lastErr=S.lastErr||e.message;if(navigator.onLine)toast('Veriler alınamadı. Ayrıntı için üstteki durum etiketine dokun.')}
   if(!afterLogin.rt){afterLogin.rt=1;realtime()}
   const me=get('users',S.uid);if(supa.ready&&(!me||me.email!==S.email))supa.set('users',S.uid,{...(me||{}),email:S.email,name:me?.name||'',lastSeen:Date.now()}).catch(()=>{});
   render()}
@@ -171,5 +208,5 @@ async function importBackup(obj){const rows=[];for(const c of COLS){const arr=Ar
   if(!rows.length)return 0;if(st===supa)await supa.bulk(rows);else for(const r of rows)await local.set(r.coll,r.id,r.data);return rows.length}
 
 return {$,$$,esc,num,f,money,byName,newId,dtl,dIn,dOut,dstr,day0,daysTo,UNITS,DEFAULT_OPS,S,LS,toast,put,rm,upd,add,get,settings,nextNo,stocks,partyName,
-  openSheet,closeSheet,confirmSheet,copyText,fi,fs,fa,leHtml,leBind,opt,view,act,go,route,render,init,signOut,importBackup,COLS,get sb(){return sb}};
+  openSheet,closeSheet,confirmSheet,copyText,baseCur,fxOf,fetchRate,sym,CURS,mod,MODS,theme,fi,fs,fa,leHtml,leBind,opt,view,act,go,route,render,init,signOut,importBackup,COLS,get sb(){return sb}};
 })();

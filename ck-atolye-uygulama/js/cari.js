@@ -38,7 +38,7 @@ A.partyForm=partyForm;
 function partyDetail(id){A.openSheet(()=>{const p=A.get('parties',id);if(!p)return '<p class="empty">Cari bulunamadı.</p><div class="acts"><button class="btn" data-act="close">Kapat</button></div>';
   const ords=S.orders.filter(o=>o.partyId===id).sort((a,b)=>(b.date||0)-(a.date||0));
   const pos=S.purchases.filter(o=>o.partyId===id).sort((a,b)=>(b.date||0)-(a.date||0));
-  const tot=ords.filter(o=>o.kind==='order'&&o.status!=='iptal').reduce((s,o)=>s+A.orderTotals(o).total,0);
+  const tot=ords.filter(o=>o.kind==='order'&&o.status!=='iptal').reduce((s,o)=>s+A.orderTotals(o).totalB,0);
   return `<p class="eyebrow">${esc(TYPES[p.type]||'')}</p><h2>${esc(p.name)}</h2>
   <dl class="kv">${p.contact?`<dt>Yetkili</dt><dd>${esc(p.contact)}</dd>`:''}${p.phone?`<dt>Telefon</dt><dd><a href="tel:${esc(p.phone.replace(/[^\d+]/g,''))}">${esc(p.phone)}</a></dd>`:''}${p.email?`<dt>E-posta</dt><dd>${esc(p.email)}</dd>`:''}${p.address?`<dt>Adres</dt><dd>${esc(p.address)}</dd>`:''}${p.taxNo?`<dt>Vergi</dt><dd>${esc([p.taxOffice,p.taxNo].filter(Boolean).join(' / '))}</dd>`:''}${p.note?`<dt>Not</dt><dd>${esc(p.note)}</dd>`:''}${tot?`<dt>Toplam sipariş</dt><dd>${money(tot)}</dd>`:''}</dl>
   <div class="acts w">${p.type!=='supplier'?`<button class="btn pri" data-act="orderNew" data-id="${esc(id)}">+ Sipariş</button><button class="btn" data-act="quoteNew" data-id="${esc(id)}">+ Teklif</button>`:''}${p.type!=='customer'?`<button class="btn" data-act="poNew" data-id="${esc(id)}">+ Satın alma</button>`:''}<button class="btn" data-act="partyEdit" data-id="${esc(id)}">Düzenle</button></div>

@@ -9,7 +9,7 @@ A.view('stok',{mount(el){el.innerHTML=`<div class="vh"><h1>Stok</h1><button clas
   <div class="sum" id="ssum"></div>
   <div class="bar"><input id="sq" type="search" placeholder="Ara: ad, kod, raf, profil" aria-label="Malzeme ara"></div>
   <div class="chips" id="scats"></div><div id="slist" class="list"></div>
-  <button class="btn ghost wide w" data-act="itemNew">+ Yeni malzeme</button>
+  <div class="acts w"><button class="btn pri" data-act="katalog">+ Hazır profil / sac</button><button class="btn" data-act="itemNew">+ Diğer malzeme</button></div>
   <div class="acts"><a class="btn" href="#hareketler">Tüm hareketler</a><button class="btn" data-act="stockCsv">Stok listesini kopyala</button></div>
   <p class="note" id="slnote" hidden>Veriler şu an yalnızca bu tarayıcıda tutuluyor.</p>`;
   $('#sq').addEventListener('input',()=>A.render());
@@ -17,7 +17,7 @@ A.view('stok',{mount(el){el.innerHTML=`<div class="vh"><h1>Stok</h1><button clas
  render(){const sm=A.stocks(),q=$('#sq').value.trim().toLocaleLowerCase('tr'),items=[...S.items].sort(byName);
   const crit=items.filter(i=>isLow(i,sm)),t0=A.day0(),today=S.moves.filter(m=>(m.at||0)>=t0).length;
   const val=items.reduce((s,i)=>s+Math.max(0,sm[i.id]||0)*(num(i.price)||0),0);
-  $('#ssum').innerHTML=`<div><b>${items.length}</b><span>malzeme</span></div><div class="${crit.length?'bad':''}"><b>${crit.length}</b><span>kritik stok</span></div><div><b>${val?f(val/1000,1)+'k ₺':today}</b><span>${val?'stok değeri':'bugün hareket'}</span></div>`;
+  $('#ssum').innerHTML=`<div><b>${items.length}</b><span>malzeme</span></div><div class="${crit.length?'bad':''}"><b>${crit.length}</b><span>kritik stok</span></div><div><b>${val?f(val/1000,1)+'k '+A.sym():today}</b><span>${val?'stok değeri':'bugün hareket'}</span></div>`;
   const cats=[...new Set(items.map(i=>i.category).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'tr'));
   if(cat&&cat!=='__crit'&&!cats.includes(cat))cat='';
   $('#scats').innerHTML=[['','Tümü'],['__crit','Kritik'],...cats.map(c=>[c,c])].map(([v,l])=>`<button data-cat="${esc(v)}" class="${cat===v?'on':''}">${esc(l)}</button>`).join('');
@@ -47,15 +47,15 @@ A.view('hareketler',{tab:'stok',mount(el){el.innerHTML=`<div class="vh"><h1>Hare
 
 function itemForm(id){const it=id?itemOf(id):null,cats=[...new Set(S.items.map(i=>i.category).filter(Boolean))],profs=[...new Set(S.items.map(i=>i.profile).filter(Boolean))];
   const sups=S.parties.filter(p=>p.type!=='customer').sort(byName);
-  A.openSheet(`<h2>${it?'Malzemeyi düzenle':'Yeni malzeme'}</h2><form id="fItem" class="form" novalidate>
-  ${A.fi('name','Ad',it?.name,{ph:'Örn. 40x40x2 kutu profil 6 m',max:80})}
-  <div class="g2">${A.fi('code','Kod',it?.code,{max:30})}${A.fs('unit','Birim',A.UNITS.map(u=>[u,u]),it?.unit||'adet')}</div>
-  <div class="g2">${A.fi('category','Kategori',it?.category,{list:'catl',max:40})}${A.fi('location','Raf / konum',it?.location,{max:40})}</div>
-  <div class="g2">${A.fi('minQty','Kritik seviye',it?.minQty,{im:'decimal',ph:'boş = yok'})}${A.fi('price','Birim fiyat',it?.price,{im:'decimal',unit:'₺'})}</div>
-  ${A.fs('supplierId','Varsayılan tedarikçi',[['','—'],...sups.map(p=>[p.id,p.name])],it?.supplierId)}
+  A.openSheet(`<h2>${it?'Malzemeyi düzenle':'Yeni malzeme'}</h2>${it?'':'<p class="hint">Profil, boru, lama, köşebent ya da sac ise <a href="#" data-act="katalog">kütüphaneden seç</a>; ölçü ve ağırlık hazır gelir.</p>'}<form id="fItem" class="form" novalidate>
+  ${A.fi('name','Ad',it?.name,{ph:'Örn. M8 civata, elektrostatik boya',max:80})}
+  <div class="g2">${A.fs('unit','Birim',A.UNITS.map(u=>[u,u]),it?.unit||'adet')}${A.fi('price','Birim fiyat',it?.price,{im:'decimal',unit:A.sym()})}</div>
+  <div class="g2">${it?'':A.fi('init','Başlangıç stoğu','',{im:'decimal',ph:'0'})}${A.fi('minQty','Kritik seviye',it?.minQty,{im:'decimal',ph:'boş = yok'})}</div>
+  <details class="more"${it&&(it.profile||it.code||it.location||it.supplierId)?' open':''}><summary>Diğer bilgiler</summary><div class="form">
+  <div class="g2">${A.fi('code','Kod',it?.code,{max:30})}${A.fi('category','Kategori',it?.category,{list:'catl',max:40})}</div>
+  <div class="g2">${A.fi('location','Raf / konum',it?.location,{max:40})}${A.fs('supplierId','Tedarikçi',[['','—'],...sups.map(p=>[p.id,p.name])],it?.supplierId)}</div>
   <div class="g2">${A.fi('profile','Profil / kesit',it?.profile,{list:'profl',ph:'Örn. 40x40x2 kutu',max:40})}${A.fi('lengthMm','Profil boyu',it?.lengthMm,{im:'numeric',unit:'mm'})}</div>
-  <p class="hint">Profil ve boy doldurulan kalemler kesim planında ve reçetelerde profil stoğu olarak kullanılır; birimi “boy” seç.</p>
-  ${it?'':A.fi('init','Başlangıç stoğu','',{im:'decimal',ph:'0'})}
+  <p class="hint">Profil ve boy dolu kalemler kesim planında stok boyu olarak kullanılır.</p></div></details>
   <datalist id="catl">${cats.map(c=>`<option value="${esc(c)}">`).join('')}</datalist><datalist id="profl">${profs.map(c=>`<option value="${esc(c)}">`).join('')}</datalist>
   <p class="warn" id="iwarn" hidden></p>
   <div class="acts"><button type="button" class="btn" data-act="close">Vazgeç</button><button class="btn pri">Kaydet</button></div></form>`);
@@ -97,7 +97,7 @@ function itemDetail(id){A.openSheet(()=>{const it=itemOf(id);if(!it)return '<p c
   const sup=it.supplierId?A.partyName(it.supplierId):'';
   return `<p class="eyebrow">${esc([it.code,it.category].filter(Boolean).join(' · ')||'Malzeme')}</p><h2>${esc(it.name)}</h2>
   <div class="big ${low?'low':''}"><b>${f(s,3)}</b> <span>${u}</span></div>
-  <dl class="kv"><dt>Kritik seviye</dt><dd>${isFinite(mn)?f(mn,3)+' '+u:'—'}</dd>${it.location?`<dt>Konum</dt><dd>${esc(it.location)}</dd>`:''}${num(it.price)>0?`<dt>Birim fiyat</dt><dd>${money(num(it.price))}</dd>`:''}${sup?`<dt>Tedarikçi</dt><dd>${esc(sup)}</dd>`:''}${it.profile?`<dt>Profil</dt><dd>${esc(it.profile)} · ${f(num(it.lengthMm),0)} mm</dd>`:''}</dl>
+  <dl class="kv"><dt>Kritik seviye</dt><dd>${isFinite(mn)?f(mn,3)+' '+u:'—'}</dd>${it.location?`<dt>Konum</dt><dd>${esc(it.location)}</dd>`:''}${num(it.price)>0?`<dt>Birim fiyat</dt><dd>${money(num(it.price))}</dd>`:''}${sup?`<dt>Tedarikçi</dt><dd>${esc(sup)}</dd>`:''}${it.profile?`<dt>Profil</dt><dd>${esc(it.profile)} · ${f(num(it.lengthMm),0)} mm</dd>`:''}${num(it.kgPerPc)>0?`<dt>Ağırlık</dt><dd>${f(num(it.kgPerPc),2)} kg / ${u}${num(it.kgPerM)>0?' · '+f(num(it.kgPerM),2)+' kg/m':''} · stokta ${f(Math.max(0,s)*num(it.kgPerPc),1)} kg</dd>`:''}${num(it.pricePerKg)>0?`<dt>Kg fiyatı</dt><dd>${A.money(num(it.pricePerKg))}</dd>`:''}</dl>
   <div class="acts w"><button class="btn in" data-act="moveNew" data-id="${esc(id)}" data-t="in">+ Giriş</button><button class="btn out" data-act="moveNew" data-id="${esc(id)}" data-t="out">− Çıkış</button><button class="btn" data-act="itemEdit" data-id="${esc(id)}">Düzenle</button></div>
   <h3>Son hareketler</h3>${ms.length?'<div class="hist">'+ms.map(m=>`<div class="hr"><span>${esc(new Date(m.at||0).toLocaleString('tr-TR',{day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'}))}${m.note?' · '+esc(m.note):''}</span><b class="${m.type==='out'?'out':'in'}">${m.type==='out'?'−':'+'}${f(num(m.qty),3)}</b></div>`).join('')+'</div>':'<p class="hint">Henüz hareket yok.</p>'}
   <button class="link danger w" data-act="itemDel" data-id="${esc(id)}">Malzemeyi sil</button>`})}

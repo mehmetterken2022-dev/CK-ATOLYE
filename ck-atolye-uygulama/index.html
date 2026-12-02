@@ -17,9 +17,10 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="app.css">
+<script>try{var t=localStorage.getItem('ck_theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>
 <body>
-<header class="top"><b>CK Atölye</b><span id="status" class="chip">Bağlanıyor…</span></header>
+<header class="top"><b>CK Atölye</b><button id="status" class="chip" data-act="statusInfo" style="cursor:pointer">Bağlanıyor…</button></header>
 <main>
 <section id="v-panel" class="view"></section>
 <section id="v-siparis" class="view"></section>
@@ -57,6 +58,9 @@
 <script src="js/satinalma.js"></script>
 <script src="js/sevk.js"></script>
 <script src="js/rapor.js"></script>
+<script src="js/katalog.js"></script>
+<script src="js/belge.js"></script>
+<script src="js/ekler.js"></script>
 <script>App.init();if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))</script>
 </body>
 </html>

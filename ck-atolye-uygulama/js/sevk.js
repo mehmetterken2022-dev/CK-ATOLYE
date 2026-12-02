@@ -3,7 +3,7 @@
 const shipsOf=id=>S.shipments.filter(s=>s.orderId===id).sort((a,b)=>(a.date||0)-(b.date||0));
 function shippedQty(o){const m={};for(const s of shipsOf(o.id))for(const l of s.lines||[])m[l.idx]=(m[l.idx]||0)+(num(l.qty)||0);return m}
 A.shippedQty=shippedQty;A.shipsOf=shipsOf;
-A.orderSections.push(o=>{if(o.kind!=='order')return '';const sh=shippedQty(o),ss=shipsOf(o.id),ls=o.lines||[];
+A.orderSections.push(o=>{if(o.kind!=='order'||!A.mod('sevk'))return '';const sh=shippedQty(o),ss=shipsOf(o.id),ls=o.lines||[];
   const rem=ls.reduce((s,l,i)=>s+Math.max(0,(num(l.qty)||0)-(sh[i]||0)),0);
   if(!ss.length&&!['onay','uretim','hazir'].includes(o.status))return '';
   return `<h3>Sevkiyat</h3>${ss.length?`<div class="tw"><table><thead><tr><th>Kalem</th><th class="n">Sipariş</th><th class="n">Sevk</th><th class="n">Kalan</th></tr></thead><tbody>${ls.map((l,i)=>`<tr><td>${esc(l.name)}</td><td class="n">${f(num(l.qty),2)}</td><td class="n">${f(sh[i]||0,2)}</td><td class="n">${f(Math.max(0,(num(l.qty)||0)-(sh[i]||0)),2)}</td></tr>`).join('')}</tbody></table></div>
@@ -30,7 +30,7 @@ function shipDetail(id){A.openSheet(()=>{const s=A.get('shipments',id);if(!s)ret
   return `<p class="eyebrow">İrsaliye ${esc(s.no)} · ${A.dstr(s.date)}</p><h2>${esc(A.partyName(s.partyId))}</h2>
   <div class="tw"><table><thead><tr><th>Kalem</th><th class="n">Miktar</th></tr></thead><tbody>${(s.lines||[]).map(l=>`<tr><td>${esc(l.name)}</td><td class="n">${f(num(l.qty),2)} ${esc(l.unit||'')}</td></tr>`).join('')}</tbody></table></div>
   ${s.note?`<p class="hint">${esc(s.note)}</p>`:''}
-  <div class="acts"><button class="btn pri" data-act="shipText" data-id="${esc(id)}">İrsaliye metnini kopyala</button>${o?`<button class="btn" data-act="orderDetail" data-id="${esc(o.id)}">Siparişe git</button>`:''}</div>
+  <div class="acts"><button class="btn pri" data-act="docShip" data-id="${esc(id)}">PDF / Yazdır</button><button class="btn" data-act="shipText" data-id="${esc(id)}">İrsaliye metnini kopyala</button>${o?`<button class="btn" data-act="orderDetail" data-id="${esc(o.id)}">Siparişe git</button>`:''}</div>
   <p class="note">Resmî e-irsaliye için bu bilgileri muhasebe programına aktar.</p>
   <button class="link danger w" data-act="shipDel" data-id="${esc(id)}">Sevk kaydını sil</button>`})}
 A.act('shipNew',id=>shipNew(id));A.act('shipDetail',id=>shipDetail(id));A.act('shipText',id=>A.copyText(shipText(A.get('shipments',id)),'İrsaliye metni kopyalandı'));
