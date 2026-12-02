@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#e7e4df" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#171513" media="(prefers-color-scheme: dark)">
+<title>CK Atölye</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="CK Atölye">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top"><b>CK Atölye</b><span id="status" class="chip">Bağlanıyor…</span></header>
+<main>
+<section id="v-panel" class="view"></section>
+<section id="v-siparis" class="view"></section>
+<section id="v-uretim" class="view"></section>
+<section id="v-stok" class="view"></section>
+<section id="v-hareketler" class="view"></section>
+<section id="v-menu" class="view"></section>
+<section id="v-cari" class="view"></section>
+<section id="v-urun" class="view"></section>
+<section id="v-ihtiyac" class="view"></section>
+<section id="v-satinalma" class="view"></section>
+<section id="v-sevk" class="view"></section>
+<section id="v-metal" class="view"></section>
+<section id="v-rapor" class="view"></section>
+<section id="v-ayarlar" class="view"></section>
+</main>
+<nav class="tabs" aria-label="Bölümler">
+  <a href="#panel" data-v="panel"><svg viewBox="0 0 24 24"><path d="M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-4H4zM14 7h6V4h-6z"/></svg>Panel</a>
+  <a href="#siparis" data-v="siparis"><svg viewBox="0 0 24 24"><path d="M7 3h10l3 3v15H4V3z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>Siparişler</a>
+  <a href="#uretim" data-v="uretim"><svg viewBox="0 0 24 24"><path d="M3 21V10l6 4V10l6 4V4h6v17z"/></svg>Üretim</a>
+  <a href="#stok" data-v="stok"><svg viewBox="0 0 24 24"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/></svg>Stok</a>
+  <a href="#menu" data-v="menu"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Menü</a>
+</nav>
+<div id="sheet" class="sheet" hidden><div class="scrim"></div><div class="panel" role="dialog" aria-modal="true"><div id="sh"></div></div></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="js/config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="js/core.js"></script>
+<script src="js/stok.js"></script>
+<script src="js/metal.js"></script>
+<script src="js/cari.js"></script>
+<script src="js/siparis.js"></script>
+<script src="js/urun.js"></script>
+<script src="js/uretim.js"></script>
+<script src="js/satinalma.js"></script>
+<script src="js/sevk.js"></script>
+<script src="js/rapor.js"></script>
+<script>App.init();if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))</script>
+</body>
+</html>
